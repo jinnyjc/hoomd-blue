@@ -12,13 +12,12 @@ set(_mpcd_cc_sources
     CollisionMethod.cc
     Communicator.cc
     Integrator.cc
-    ManualVirtualParticleFiller.cc
-    ParallelPlateGeometryFiller.cc
-    PlanarPoreGeometryFiller.cc
     ReverseNonequilibriumShearFlow.cc
     Sorter.cc
     SRDCollisionMethod.cc
     StreamingMethod.cc
+    TriangulatedGeometry.cc
+    TriangulatedGeometryFiller.cc
     VirtualParticleFiller.cc
     )
 
@@ -35,18 +34,18 @@ set(_mpcd_headers
     Communicator.h
     CommunicatorUtilities.h
     Integrator.h
-    ManualVirtualParticleFiller.h
     ParticleData.h
     ParticleDataSnapshot.h
     ParticleDataUtilities.h
-    ParallelPlateGeometryFiller.h
-    PlanarPoreGeometryFiller.h
     RejectionVirtualParticleFiller.h
     ReverseNonequilibriumShearFlow.h
     ReverseNonequilibriumShearFlowUtilities.h
     Sorter.h
     SRDCollisionMethod.h
     StreamingMethod.h
+    TriangulatedGeometry.h
+    TriangulatedGeometryFiller.h
+    TriangulatedGeometryStreamingMethod.h
     VirtualParticleFiller.h
     )
 
@@ -74,11 +73,10 @@ if(ENABLE_HIP)
         CellThermoComputeGPU.cc
         CellListGPU.cc
         CommunicatorGPU.cc
-        ParallelPlateGeometryFillerGPU.cc
-        PlanarPoreGeometryFillerGPU.cc
         ReverseNonequilibriumShearFlowGPU.cc
         SorterGPU.cc
         SRDCollisionMethodGPU.cc
+        TriangulatedGeometryFillerGPU.cc
         )
     list(APPEND _mpcd_headers
         ATCollisionMethodGPU.cuh
@@ -96,11 +94,7 @@ if(ENABLE_HIP)
         CollisionMethod.cuh
         CommunicatorGPU.cuh
         CommunicatorGPU.h
-        ParallelPlateGeometryFillerGPU.cuh
-        ParallelPlateGeometryFillerGPU.h
         ParticleData.cuh
-        PlanarPoreGeometryFillerGPU.cuh
-        PlanarPoreGeometryFillerGPU.h
         RejectionVirtualParticleFillerGPU.cuh
         RejectionVirtualParticleFillerGPU.h
         ReverseNonequilibriumShearFlowGPU.cuh
@@ -109,6 +103,11 @@ if(ENABLE_HIP)
         SorterGPU.h
         SRDCollisionMethodGPU.cuh
         SRDCollisionMethodGPU.h
+        TriangulatedGeometry.cuh
+        TriangulatedGeometryFillerGPU.cuh
+        TriangulatedGeometryFillerGPU.h
+        TriangulatedGeometryStreamingMethodGPU.cuh
+        TriangulatedGeometryStreamingMethodGPU.h
         )
     set(_mpcd_cu_sources
         ATCollisionMethodGPU.cu
@@ -118,12 +117,13 @@ if(ENABLE_HIP)
         CollisionMethod.cu
         CommunicatorGPU.cu
         ParticleData.cu
-        ParallelPlateGeometryFillerGPU.cu
-        PlanarPoreGeometryFillerGPU.cu
         RejectionVirtualParticleFillerGPU.cu
         ReverseNonequilibriumShearFlowGPU.cu
         SorterGPU.cu
         SRDCollisionMethodGPU.cu
+        TriangulatedGeometry.cu
+        TriangulatedGeometryFillerGPU.cu
+        TriangulatedGeometryStreamingMethodGPU.cu
         )
 endif()
 
@@ -138,6 +138,31 @@ endforeach()
 foreach(_force ${_forces})
     list(APPEND _mpcd_cc_sources ${_force}.cc)
     list(APPEND _mpcd_headers ${_force}.h)
+endforeach()
+
+# generate cc templates for triangulated geoemtry streaming method
+foreach(_force ${_forces})
+    # bulk geometry is special
+    configure_file(
+        TriangulatedGeometryStreamingMethod.cc.inc
+        TriangulatedGeometryStreamingMethod${_force}.cc
+        @ONLY
+        )
+    list(APPEND _mpcd_cc_sources TriangulatedGeometryStreamingMethod${_force}.cc)
+    if(ENABLE_HIP)
+        configure_file(
+            TriangulatedGeometryStreamingMethodGPU.cc.inc
+            TriangulatedGeometryStreamingMethod${_force}GPU.cc
+            @ONLY
+        )
+        configure_file(
+            TriangulatedGeometryStreamingMethodGPUKernel.cu.inc
+            TriangulatedGeometryStreamingMethod${_force}GPUKernel.cu
+            @ONLY
+        )
+        list(APPEND _mpcd_cc_sources TriangulatedGeometryStreamingMethod${_force}GPU.cc)
+        list(APPEND _mpcd_cu_sources TriangulatedGeometryStreamingMethod${_force}GPUKernel.cu)
+    endif()
 endforeach()
 
 # generate cc and cu templates for forces and streaming geometries
@@ -215,11 +240,6 @@ endforeach()
 
 # virtual particle fillers for the different geometries
 foreach(_geometry ${_geometries})
-    # skip fillers that are already done manually, guessed by filename
-    if(${_geometry}Filler.cc IN_LIST _mpcd_cc_sources)
-        continue()
-    endif()
-
     configure_file(
         RejectionVirtualParticleFiller.cc.inc
         RejectionVirtualParticleFiller${_geometry}.cc
@@ -258,6 +278,9 @@ endif()
 
 # link the library to its dependencies
 target_link_libraries(_mpcd PUBLIC _hoomd _md)
+if (ENABLE_HIP)
+    target_link_libraries(_mpcd PRIVATE neighbor)
+endif()
 
 # install the library
 install(TARGETS _mpcd EXPORT HOOMDTargets LIBRARY DESTINATION ${PYTHON_SITE_INSTALL_DIR}/mpcd)
