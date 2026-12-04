@@ -274,20 +274,28 @@ template<class Geometry> void RejectionVirtualParticleFillerGPU<Geometry>::fill(
             CHECK_CUDA_ERROR();
         m_tuner2->end();
 
-            {
-            // compact the selected particles down with CUB
-            void* d_tmp_storage = NULL;
-            size_t tmp_storage_bytes = 0;
-            mpcd::gpu::compact_virtual_particle_indices(d_tmp_storage,
-                                                        tmp_storage_bytes,
-                                                        d_keep_particles.data,
-                                                        num_virtual_max,
-                                                        d_keep_indices.data,
-                                                        m_num_keep.getDeviceFlags());
-            ScopedAllocation<unsigned char> d_tmp_alloc(this->m_exec_conf->getCachedAllocator(),
-                                                        (tmp_storage_bytes > 0) ? tmp_storage_bytes
-                                                                                : 1);
-            d_tmp_storage = (void*)d_tmp_alloc();
+            // the kernel only records draws that exceeded the capacity, so zero means no overflow.
+            // an overflowed fill is redone, so its particles are not compacted
+            max_observed = m_max_observed.readFlags();
+            if (max_observed > this->m_alloc_per_cell)
+                {
+                continue;
+                }
+
+                {
+                // compact the selected particles down with CUB
+                void* d_tmp_storage = NULL;
+                size_t tmp_storage_bytes = 0;
+                mpcd::gpu::compact_virtual_particle_indices(d_tmp_storage,
+                                                            tmp_storage_bytes,
+                                                            d_keep_particles.data,
+                                                            num_virtual_max,
+                                                            d_keep_indices.data,
+                                                            m_num_keep.getDeviceFlags());
+                ScopedAllocation<unsigned char> d_tmp_alloc(
+                    this->m_exec_conf->getCachedAllocator(),
+                    (tmp_storage_bytes > 0) ? tmp_storage_bytes : 1);
+                d_tmp_storage = (void*)d_tmp_alloc();
 
             // run selection
             mpcd::gpu::compact_virtual_particle_indices(d_tmp_storage,
@@ -297,8 +305,7 @@ template<class Geometry> void RejectionVirtualParticleFillerGPU<Geometry>::fill(
                                                         d_keep_indices.data,
                                                         m_num_keep.getDeviceFlags());
             }
-        num_selected = m_num_keep.readFlags();
-        }
+        } while (max_observed > this->m_alloc_per_cell);
 
     // Step 3: Allocate memory for the new virtual particles and copy them in. The tags can only be
     // assigned now because the number that survived rejection is not known in advance.
