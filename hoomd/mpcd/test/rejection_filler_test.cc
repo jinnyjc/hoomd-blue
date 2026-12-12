@@ -2,9 +2,9 @@
 // Part of HOOMD-blue, released under the BSD 3-Clause License.
 
 #include "hoomd/mpcd/RejectionVirtualParticleFiller.h"
-#ifdef ENABLE_HIP
+#ifdef ENABLE_GPU
 #include "hoomd/mpcd/RejectionVirtualParticleFillerGPU.h"
-#endif // ENABLE_HIP
+#endif // ENABLE_GPU
 #include "hoomd/mpcd/ParallelPlateGeometry.h"
 #include "hoomd/mpcd/SphereGeometry.h"
 
@@ -374,7 +374,7 @@ UP_TEST(plates_rejection_fill_tilted)
         std::make_shared<ExecutionConfiguration>(ExecutionConfiguration::CPU),
         Scalar(0.5));
     }
-#ifdef ENABLE_HIP
+#ifdef ENABLE_GPU
 UP_TEST(sphere_rejection_fill_basic_gpu)
     {
     sphere_rejection_fill_basic_test<mpcd::RejectionVirtualParticleFillerGPU<mpcd::SphereGeometry>>(
@@ -395,4 +395,4 @@ UP_TEST(plates_rejection_fill_tilted_gpu)
         std::make_shared<ExecutionConfiguration>(ExecutionConfiguration::GPU),
         Scalar(0.5));
     }
-#endif // ENABLE_HIP
+#endif // ENABLE_GPU

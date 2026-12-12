@@ -125,7 +125,7 @@ cudaError_t triangulated_stream_finalize(const triangulated_stream_args_t& args,
                                          const Force& solvent_force,
                                          unsigned int block_size);
 
-#ifdef __HIPCC__
+#ifdef __NVCC__
 namespace kernel
     {
 template<class Force>
@@ -235,7 +235,7 @@ cudaError_t triangulated_stream_finalize(const triangulated_stream_args_t& args,
                                                                                  solvent_force);
     return cudaSuccess;
     }
-#endif // __HIPCC__
+#endif // __NVCC__
 
     } // end namespace gpu
     } // end namespace mpcd

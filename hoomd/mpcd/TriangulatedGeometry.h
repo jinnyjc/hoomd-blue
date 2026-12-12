@@ -11,7 +11,7 @@
 
 #include "hoomd/HOOMDMath.h"
 
-#ifdef __HIPCC__
+#ifdef __NVCC__
 #define HOSTDEVICE __host__ __device__ inline
 #else
 #include "hoomd/AABBTree.h"
@@ -20,11 +20,11 @@
 #include "hoomd/GPUArray.h"
 #include "hoomd/PythonLocalDataAccess.h"
 #include "hoomd/SystemDefinition.h"
-#ifdef ENABLE_HIP
+#ifdef ENABLE_GPU
 #include "TriangulatedGeometry.cuh"
-#endif // ENABLE_HIP
+#endif // ENABLE_GPU
 #define HOSTDEVICE inline __attribute__((always_inline))
-#endif // __HIPCC__
+#endif // __NVCC__
 
 namespace hoomd
     {
@@ -161,7 +161,7 @@ HOSTDEVICE bool isOutside(const Scalar3& p,
     return best_sign > Scalar(0.0);
     }
 
-#ifndef __HIPCC__
+#ifndef __NVCC__
 //! Triangulated geometry
 class PYBIND11_EXPORT TriangulatedGeometry
     {
@@ -216,7 +216,7 @@ class PYBIND11_EXPORT TriangulatedGeometry
 
     //! Get the AABB of each triangle
     const std::vector<hoomd::detail::AABB>& getTriangleAABBs() const;
-#ifdef ENABLE_HIP
+#ifdef ENABLE_GPU
     //! Get triangle LBVH Tree for GPU
     gpu::TriangleLBVHWrapper& getTriangleLBVH() const;
 #endif
@@ -240,9 +240,9 @@ class PYBIND11_EXPORT TriangulatedGeometry
 
     std::vector<hoomd::detail::AABB> m_triangle_aabbs; //!< AABBs for triangles
     hoomd::detail::AABBTree m_triangle_tree;           //!< BVH for triangles
-#ifdef ENABLE_HIP
+#ifdef ENABLE_GPU
     std::unique_ptr<gpu::TriangleLBVHWrapper> m_lbvh; //!< LBVH for triangles
-#endif                                                // ENABLE_HIP
+#endif                                                // ENABLE_GPU
 
     //! Unwrap the triangles in unwrap distance
     void unwrapTriangles(std::vector<Scalar3>& vertices, std::vector<uint3>& triangles);
@@ -252,10 +252,10 @@ class PYBIND11_EXPORT TriangulatedGeometry
 
     //! Build the BVH over all triangles
     void buildTree();
-#ifdef ENABLE_HIP
+#ifdef ENABLE_GPU
     //! Build the LBVH over all triangles on the GPU
     void buildLBVH();
-#endif // ENABLE_HIP
+#endif // ENABLE_GPU
     };
 
 //! Local data access to the triangle vertices and vertex indices
@@ -308,9 +308,9 @@ namespace detail
     {
 void export_TriangulatedGeometry(pybind11::module& m);
 void export_TriangulatedGeometryAccessHost(pybind11::module& m);
-#ifdef ENABLE_HIP
+#ifdef ENABLE_GPU
 void export_TriangulatedGeometryAccessDevice(pybind11::module& m);
-#endif // ENABLE_HIP
+#endif // ENABLE_GPU
 
 //! Export mpcd::TriangulatedGeometryAccess to python
 template<class Output> void export_TriangulatedGeometryAccess(pybind11::module& m, std::string name)
@@ -324,7 +324,7 @@ template<class Output> void export_TriangulatedGeometryAccess(pybind11::module& 
         .def("exit", &TriangulatedGeometryAccess<Output>::exit);
     }
     } // end namespace detail
-#endif // __HIPCC__
+#endif // __NVCC__
 
     } // end namespace mpcd
     } // end namespace hoomd

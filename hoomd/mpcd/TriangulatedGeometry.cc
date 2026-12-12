@@ -53,12 +53,12 @@ TriangulatedGeometry::TriangulatedGeometry(std::shared_ptr<SystemDefinition> sys
 
     buildTriangleAABBs();
     buildTree();
-#ifdef ENABLE_HIP
+#ifdef ENABLE_GPU
     if (m_exec_conf->isCUDAEnabled())
         {
         buildLBVH();
         }
-#endif // ENABLE_HIP
+#endif // ENABLE_GPU
     }
 
 TriangulatedGeometry::~TriangulatedGeometry() { }
@@ -112,12 +112,12 @@ const std::vector<hoomd::detail::AABB>& TriangulatedGeometry::getTriangleAABBs()
     {
     return m_triangle_aabbs;
     }
-#ifdef ENABLE_HIP
+#ifdef ENABLE_GPU
 gpu::TriangleLBVHWrapper& TriangulatedGeometry::getTriangleLBVH() const
     {
     return *m_lbvh;
     }
-#endif // ENABLE_HIP
+#endif // ENABLE_GPU
 
 void TriangulatedGeometry::unwrapTriangles(std::vector<Scalar3>& vertices,
                                            std::vector<uint3>& triangles)
@@ -263,7 +263,7 @@ void TriangulatedGeometry::buildTree()
     std::vector<hoomd::detail::AABB> aabbs(m_triangle_aabbs.begin(), m_triangle_aabbs.end());
     m_triangle_tree.buildTree(aabbs.data(), m_num_total_triangles);
     }
-#ifdef ENABLE_HIP
+#ifdef ENABLE_GPU
 void TriangulatedGeometry::buildLBVH()
     {
     const BoxDim& box = m_sysdef->getParticleData()->getGlobalBox();
@@ -282,7 +282,7 @@ void TriangulatedGeometry::buildLBVH()
     if (m_exec_conf->isCUDAErrorCheckingEnabled())
         CHECK_CUDA_ERROR();
     }
-#endif // ENABLE_HIP
+#endif // ENABLE_GPU
 
 namespace detail
     {
@@ -342,12 +342,12 @@ void export_TriangulatedGeometryAccessHost(pybind11::module& m)
     export_TriangulatedGeometryAccess<HOOMDHostBuffer>(m, "TriangulatedGeometryAccessHost");
     }
 
-#ifdef ENABLE_HIP
+#ifdef ENABLE_GPU
 void export_TriangulatedGeometryAccessDevice(pybind11::module& m)
     {
     export_TriangulatedGeometryAccess<HOOMDDeviceBuffer>(m, "TriangulatedGeometryAccessDevice");
     }
-#endif // ENABLE_HIP
+#endif // ENABLE_GPU
     } // end namespace detail
     } // end namespace mpcd
     } // end namespace hoomd

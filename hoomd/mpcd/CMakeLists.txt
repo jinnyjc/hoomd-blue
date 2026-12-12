@@ -1,9 +1,9 @@
-
 if(NOT BUILD_MD)
     message(FATAL_ERROR "MPCD package cannot be built without MD.")
 endif()
 
-set(_mpcd_cc_sources
+set(_mpcd_sources
+    export_ReverseNonequilibriumShearFlow.cc
     module.cc
     ATCollisionMethod.cc
     CellCommunicator.cc
@@ -12,7 +12,6 @@ set(_mpcd_cc_sources
     CollisionMethod.cc
     Communicator.cc
     Integrator.cc
-    ReverseNonequilibriumShearFlow.cc
     Sorter.cc
     SRDCollisionMethod.cc
     StreamingMethod.cc
@@ -37,9 +36,9 @@ set(_mpcd_headers
     ParticleData.h
     ParticleDataSnapshot.h
     ParticleDataUtilities.h
+    ParticleLoader.h
     RejectionVirtualParticleFiller.h
-    ReverseNonequilibriumShearFlow.h
-    ReverseNonequilibriumShearFlowUtilities.h
+    RequiredDouble.h
     Sorter.h
     SRDCollisionMethod.h
     StreamingMethod.h
@@ -48,8 +47,6 @@ set(_mpcd_headers
     TriangulatedGeometryStreamingMethod.h
     VirtualParticleFiller.h
     )
-
-set(_mpcd_cu_sources "")
 
 set(_forces
     BlockForce
@@ -67,16 +64,29 @@ set(_geometries
     SphereGeometry
     )
 
-if(ENABLE_HIP)
-    list(APPEND _mpcd_cc_sources
+if(ENABLE_GPU)
+    list(APPEND _mpcd_sources
         ATCollisionMethodGPU.cc
+        ATCollisionMethodGPU.cu
+        BounceBackNVEGPU.cu
         CellThermoComputeGPU.cc
+        CellThermoComputeGPU.cu
         CellListGPU.cc
+        CellListGPU.cu
+        CollisionMethod.cu
         CommunicatorGPU.cc
-        ReverseNonequilibriumShearFlowGPU.cc
+        CommunicatorGPU.cu
+        export_ReverseNonequilibriumShearFlowGPU.cc
+        RejectionVirtualParticleFillerGPU.cu
+        ReverseNonequilibriumShearFlowGPUKernel.cu
         SorterGPU.cc
+        SorterGPU.cu
         SRDCollisionMethodGPU.cc
+        SRDCollisionMethodGPU.cu
+        TriangulatedGeometry.cu
         TriangulatedGeometryFillerGPU.cc
+        TriangulatedGeometryFillerGPU.cu
+        TriangulatedGeometryStreamingMethodGPU.cu
         )
     list(APPEND _mpcd_headers
         ATCollisionMethodGPU.cuh
@@ -97,8 +107,6 @@ if(ENABLE_HIP)
         ParticleData.cuh
         RejectionVirtualParticleFillerGPU.cuh
         RejectionVirtualParticleFillerGPU.h
-        ReverseNonequilibriumShearFlowGPU.cuh
-        ReverseNonequilibriumShearFlowGPU.h
         SorterGPU.cuh
         SorterGPU.h
         SRDCollisionMethodGPU.cuh
@@ -109,47 +117,30 @@ if(ENABLE_HIP)
         TriangulatedGeometryStreamingMethodGPU.cuh
         TriangulatedGeometryStreamingMethodGPU.h
         )
-    set(_mpcd_cu_sources
-        ATCollisionMethodGPU.cu
-        BounceBackNVEGPU.cu
-        CellThermoComputeGPU.cu
-        CellListGPU.cu
-        CollisionMethod.cu
-        CommunicatorGPU.cu
-        ParticleData.cu
-        RejectionVirtualParticleFillerGPU.cu
-        ReverseNonequilibriumShearFlowGPU.cu
-        SorterGPU.cu
-        SRDCollisionMethodGPU.cu
-        TriangulatedGeometry.cu
-        TriangulatedGeometryFillerGPU.cu
-        TriangulatedGeometryStreamingMethodGPU.cu
-        )
 endif()
 
 # add cc and h file for geometries
 foreach(_geometry ${_geometries})
     # append force itself first
-    list(APPEND _mpcd_cc_sources ${_geometry}.cc)
+    list(APPEND _mpcd_sources ${_geometry}.cc)
     list(APPEND _mpcd_headers ${_geometry}.h)
 endforeach()
 
 # add cc and h file for forces
 foreach(_force ${_forces})
-    list(APPEND _mpcd_cc_sources ${_force}.cc)
+    list(APPEND _mpcd_sources ${_force}.cc)
     list(APPEND _mpcd_headers ${_force}.h)
 endforeach()
 
-# generate cc templates for triangulated geoemtry streaming method
+# generate cc and cu templates for triangulated geoemtry streaming method
 foreach(_force ${_forces})
-    # bulk geometry is special
     configure_file(
         TriangulatedGeometryStreamingMethod.cc.inc
         TriangulatedGeometryStreamingMethod${_force}.cc
         @ONLY
         )
-    list(APPEND _mpcd_cc_sources TriangulatedGeometryStreamingMethod${_force}.cc)
-    if(ENABLE_HIP)
+    list(APPEND _mpcd_sources TriangulatedGeometryStreamingMethod${_force}.cc)
+    if(ENABLE_GPU)
         configure_file(
             TriangulatedGeometryStreamingMethodGPU.cc.inc
             TriangulatedGeometryStreamingMethod${_force}GPU.cc
@@ -160,8 +151,10 @@ foreach(_force ${_forces})
             TriangulatedGeometryStreamingMethod${_force}GPUKernel.cu
             @ONLY
         )
-        list(APPEND _mpcd_cc_sources TriangulatedGeometryStreamingMethod${_force}GPU.cc)
-        list(APPEND _mpcd_cu_sources TriangulatedGeometryStreamingMethod${_force}GPUKernel.cu)
+        list(APPEND _mpcd_sources
+            TriangulatedGeometryStreamingMethod${_force}GPU.cc
+            TriangulatedGeometryStreamingMethod${_force}GPUKernel.cu
+        )
     endif()
 endforeach()
 
@@ -173,8 +166,8 @@ foreach(_force ${_forces})
         BulkStreamingMethod${_force}.cc
         @ONLY
         )
-    list(APPEND _mpcd_cc_sources BulkStreamingMethod${_force}.cc)
-    if(ENABLE_HIP)
+    list(APPEND _mpcd_sources BulkStreamingMethod${_force}.cc)
+    if(ENABLE_GPU)
         configure_file(
             BulkStreamingMethodGPU.cc.inc
             BulkStreamingMethod${_force}GPU.cc
@@ -185,8 +178,10 @@ foreach(_force ${_forces})
             BulkStreamingMethod${_force}GPU.cu
             @ONLY
         )
-        list(APPEND _mpcd_cc_sources BulkStreamingMethod${_force}GPU.cc)
-        list(APPEND _mpcd_cu_sources BulkStreamingMethod${_force}GPU.cu)
+        list(APPEND _mpcd_sources
+            BulkStreamingMethod${_force}GPU.cc
+            BulkStreamingMethod${_force}GPU.cu
+            )
     endif()
 
     # then the bounce back geometries
@@ -196,8 +191,8 @@ foreach(_force ${_forces})
             BounceBackStreamingMethod${_geometry}${_force}.cc
             @ONLY
             )
-        list(APPEND _mpcd_cc_sources BounceBackStreamingMethod${_geometry}${_force}.cc)
-        if(ENABLE_HIP)
+        list(APPEND _mpcd_sources BounceBackStreamingMethod${_geometry}${_force}.cc)
+        if(ENABLE_GPU)
             configure_file(
                 BounceBackStreamingMethodGPU.cc.inc
                 BounceBackStreamingMethod${_geometry}${_force}GPU.cc
@@ -208,8 +203,10 @@ foreach(_force ${_forces})
                 BounceBackStreamingMethod${_geometry}${_force}GPU.cu
                 @ONLY
             )
-            list(APPEND _mpcd_cc_sources BounceBackStreamingMethod${_geometry}${_force}GPU.cc)
-            list(APPEND _mpcd_cu_sources BounceBackStreamingMethod${_geometry}${_force}GPU.cu)
+            list(APPEND _mpcd_sources
+                BounceBackStreamingMethod${_geometry}${_force}GPU.cc
+                BounceBackStreamingMethod${_geometry}${_force}GPU.cu
+            )
         endif()
     endforeach()
 endforeach()
@@ -221,8 +218,8 @@ foreach(_geometry ${_geometries})
         BounceBackNVE${_geometry}.cc
         @ONLY
         )
-    list(APPEND _mpcd_cc_sources BounceBackNVE${_geometry}.cc)
-    if(ENABLE_HIP)
+    list(APPEND _mpcd_sources BounceBackNVE${_geometry}.cc)
+    if(ENABLE_GPU)
         configure_file(
             BounceBackNVEGPU.cc.inc
             BounceBackNVE${_geometry}GPU.cc
@@ -233,8 +230,10 @@ foreach(_geometry ${_geometries})
             BounceBackNVE${_geometry}GPU.cu
             @ONLY
         )
-        list(APPEND _mpcd_cc_sources BounceBackNVE${_geometry}GPU.cc)
-        list(APPEND _mpcd_cu_sources BounceBackNVE${_geometry}GPU.cu)
+        list(APPEND _mpcd_sources
+            BounceBackNVE${_geometry}GPU.cc
+            BounceBackNVE${_geometry}GPU.cu
+        )
     endif()
 endforeach()
 
@@ -245,8 +244,8 @@ foreach(_geometry ${_geometries})
         RejectionVirtualParticleFiller${_geometry}.cc
         @ONLY
         )
-    list(APPEND _mpcd_cc_sources RejectionVirtualParticleFiller${_geometry}.cc)
-    if(ENABLE_HIP)
+    list(APPEND _mpcd_sources RejectionVirtualParticleFiller${_geometry}.cc)
+    if(ENABLE_GPU)
         configure_file(
             RejectionVirtualParticleFillerGPU.cc.inc
             RejectionVirtualParticleFiller${_geometry}GPU.cc
@@ -257,16 +256,14 @@ foreach(_geometry ${_geometries})
             RejectionVirtualParticleFiller${_geometry}GPUDrawKernel.cu
             @ONLY
         )
-        list(APPEND _mpcd_cc_sources RejectionVirtualParticleFiller${_geometry}GPU.cc)
-        list(APPEND _mpcd_cu_sources RejectionVirtualParticleFiller${_geometry}GPUDrawKernel.cu)
+        list(APPEND _mpcd_sources
+            RejectionVirtualParticleFiller${_geometry}GPU.cc
+            RejectionVirtualParticleFiller${_geometry}GPUDrawKernel.cu
+        )
     endif()
 endforeach()
 
-if(ENABLE_HIP)
-    set_source_files_properties(${_mpcd_cu_sources} PROPERTIES LANGUAGE ${HOOMD_DEVICE_LANGUAGE})
-endif (ENABLE_HIP)
-
-hoomd_add_module(_mpcd SHARED ${_mpcd_cc_sources} ${_mpcd_cu_sources} ${_mpcd_headers} NO_EXTRAS)
+hoomd_add_module(_mpcd SHARED ${_mpcd_sources} ${_mpcd_headers} NO_EXTRAS)
 # alias into the HOOMD namespace so that plugins and symlinked components both work
 add_library(HOOMD::_mpcd ALIAS _mpcd)
 
@@ -278,7 +275,7 @@ endif()
 
 # link the library to its dependencies
 target_link_libraries(_mpcd PUBLIC _hoomd _md)
-if (ENABLE_HIP)
+if (ENABLE_GPU)
     target_link_libraries(_mpcd PRIVATE neighbor)
 endif()
 
