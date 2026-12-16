@@ -12,12 +12,11 @@ set(_mpcd_sources
     CollisionMethod.cc
     Communicator.cc
     Integrator.cc
-    ManualVirtualParticleFiller.cc
-    ParallelPlateGeometryFiller.cc
-    PlanarPoreGeometryFiller.cc
     Sorter.cc
     SRDCollisionMethod.cc
     StreamingMethod.cc
+    TriangulatedGeometry.cc
+    TriangulatedGeometryFiller.cc
     VirtualParticleFiller.cc
     )
 
@@ -34,18 +33,18 @@ set(_mpcd_headers
     Communicator.h
     CommunicatorUtilities.h
     Integrator.h
-    ManualVirtualParticleFiller.h
     ParticleData.h
     ParticleDataSnapshot.h
     ParticleDataUtilities.h
     ParticleLoader.h
-    ParallelPlateGeometryFiller.h
-    PlanarPoreGeometryFiller.h
     RejectionVirtualParticleFiller.h
     RequiredDouble.h
     Sorter.h
     SRDCollisionMethod.h
     StreamingMethod.h
+    TriangulatedGeometry.h
+    TriangulatedGeometryFiller.h
+    TriangulatedGeometryStreamingMethod.h
     VirtualParticleFiller.h
     )
 
@@ -78,16 +77,16 @@ if(ENABLE_GPU)
         CommunicatorGPU.cc
         CommunicatorGPU.cu
         export_ReverseNonequilibriumShearFlowGPU.cc
-        ParallelPlateGeometryFillerGPU.cc
-        ParallelPlateGeometryFillerGPU.cu
-        PlanarPoreGeometryFillerGPU.cc
-        PlanarPoreGeometryFillerGPU.cu
         RejectionVirtualParticleFillerGPU.cu
         ReverseNonequilibriumShearFlowGPUKernel.cu
         SorterGPU.cc
         SorterGPU.cu
         SRDCollisionMethodGPU.cc
         SRDCollisionMethodGPU.cu
+        TriangulatedGeometry.cu
+        TriangulatedGeometryFillerGPU.cc
+        TriangulatedGeometryFillerGPU.cu
+        TriangulatedGeometryStreamingMethodGPU.cu
         )
     list(APPEND _mpcd_headers
         ATCollisionMethodGPU.cuh
@@ -105,17 +104,18 @@ if(ENABLE_GPU)
         CollisionMethod.cuh
         CommunicatorGPU.cuh
         CommunicatorGPU.h
-        ParallelPlateGeometryFillerGPU.cuh
-        ParallelPlateGeometryFillerGPU.h
         ParticleData.cuh
-        PlanarPoreGeometryFillerGPU.cuh
-        PlanarPoreGeometryFillerGPU.h
         RejectionVirtualParticleFillerGPU.cuh
         RejectionVirtualParticleFillerGPU.h
         SorterGPU.cuh
         SorterGPU.h
         SRDCollisionMethodGPU.cuh
         SRDCollisionMethodGPU.h
+        TriangulatedGeometry.cuh
+        TriangulatedGeometryFillerGPU.cuh
+        TriangulatedGeometryFillerGPU.h
+        TriangulatedGeometryStreamingMethodGPU.cuh
+        TriangulatedGeometryStreamingMethodGPU.h
         )
 endif()
 
@@ -130,6 +130,32 @@ endforeach()
 foreach(_force ${_forces})
     list(APPEND _mpcd_sources ${_force}.cc)
     list(APPEND _mpcd_headers ${_force}.h)
+endforeach()
+
+# generate cc and cu templates for triangulated geoemtry streaming method
+foreach(_force ${_forces})
+    configure_file(
+        TriangulatedGeometryStreamingMethod.cc.inc
+        TriangulatedGeometryStreamingMethod${_force}.cc
+        @ONLY
+        )
+    list(APPEND _mpcd_sources TriangulatedGeometryStreamingMethod${_force}.cc)
+    if(ENABLE_GPU)
+        configure_file(
+            TriangulatedGeometryStreamingMethodGPU.cc.inc
+            TriangulatedGeometryStreamingMethod${_force}GPU.cc
+            @ONLY
+        )
+        configure_file(
+            TriangulatedGeometryStreamingMethodGPUKernel.cu.inc
+            TriangulatedGeometryStreamingMethod${_force}GPUKernel.cu
+            @ONLY
+        )
+        list(APPEND _mpcd_sources
+            TriangulatedGeometryStreamingMethod${_force}GPU.cc
+            TriangulatedGeometryStreamingMethod${_force}GPUKernel.cu
+        )
+    endif()
 endforeach()
 
 # generate cc and cu templates for forces and streaming geometries
@@ -213,11 +239,6 @@ endforeach()
 
 # virtual particle fillers for the different geometries
 foreach(_geometry ${_geometries})
-    # skip fillers that are already done manually, guessed by filename
-    if(${_geometry}Filler.cc IN_LIST _mpcd_sources)
-        continue()
-    endif()
-
     configure_file(
         RejectionVirtualParticleFiller.cc.inc
         RejectionVirtualParticleFiller${_geometry}.cc
@@ -254,6 +275,9 @@ endif()
 
 # link the library to its dependencies
 target_link_libraries(_mpcd PUBLIC _hoomd _md)
+if (ENABLE_GPU)
+    target_link_libraries(_mpcd PRIVATE neighbor)
+endif()
 
 # install the library
 install(TARGETS _mpcd EXPORT HOOMDTargets LIBRARY DESTINATION ${PYTHON_SITE_INSTALL_DIR}/mpcd)
